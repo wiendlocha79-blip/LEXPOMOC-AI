@@ -1,0 +1,161 @@
+name: LexPomoc AI TEST 0.3.4
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build test APK from MainActivity.kt
+        env:
+          KEYSTORE_B64: ${{ secrets.LEX_KEYSTORE_B64 }}
+          LEX_KEYSTORE_PASSWORD: ${{ secrets.LEX_KEYSTORE_PASSWORD }}
+          LEX_KEY_ALIAS: ${{ secrets.LEX_KEY_ALIAS }}
+          LEX_KEY_PASSWORD: ${{ secrets.LEX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Reject incomplete or altered source before compiling.
+          printf '%s  %s\n' 'e8f44989e8e1cae4482e1cd2b72d64f13ed47a3720d2858dc84b75a16fee15e7' 'MainActivity.kt' | sha256sum --check -
+          mkdir -p lex-test/LexPomocAI
+          cd lex-test/LexPomocAI
+          mkdir -p app/src/main/java/pl/lexpomoc/ai app/src/main/res/values app/src/main/res/xml
+          cp ../../MainActivity.kt app/src/main/java/pl/lexpomoc/ai/MainActivity.kt
+          cat > 'settings.gradle.kts' <<'LEX_CONFIG_0'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "LexPomocAI"
+          include(":app")
+          LEX_CONFIG_0
+          cat > 'build.gradle.kts' <<'LEX_CONFIG_1'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+          }
+          LEX_CONFIG_1
+          cat > 'gradle.properties' <<'LEX_CONFIG_2'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          org.gradle.parallel=true
+          LEX_CONFIG_2
+          cat > 'app/build.gradle.kts' <<'LEX_CONFIG_3'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
+
+          android {
+              namespace = "pl.lexpomoc.ai"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "pl.lexpomoc.ai.test"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 7
+                  versionName = "0.3.4"
+              }
+
+              // Optional existing signing key: never commit the keystore or its passwords.
+              val persistentKey = System.getenv("LEX_KEYSTORE_PATH")
+              if (!persistentKey.isNullOrBlank()) {
+                  signingConfigs.getByName("debug") {
+                      storeFile = file(persistentKey)
+                      storePassword = requireNotNull(System.getenv("LEX_KEYSTORE_PASSWORD"))
+                      keyAlias = requireNotNull(System.getenv("LEX_KEY_ALIAS"))
+                      keyPassword = requireNotNull(System.getenv("LEX_KEY_PASSWORD"))
+                  }
+              }
+              buildFeatures { compose = true }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+
+          dependencies {
+              implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+              implementation("com.google.mlkit:text-recognition:16.0.1")
+              implementation("androidx.core:core-ktx:1.15.0")
+              val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+              implementation(composeBom)
+              androidTestImplementation(composeBom)
+              implementation("androidx.activity:activity-compose:1.9.3")
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-tooling-preview")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+              implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+              debugImplementation("androidx.compose.ui:ui-tooling")
+          }
+          LEX_CONFIG_3
+          cat > 'app/src/main/AndroidManifest.xml' <<'LEX_CONFIG_4'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <queries>
+                  <package android:name="com.openai.chatgpt" />
+              </queries>
+              <application
+                  android:allowBackup="false"
+                  android:label="LexPomoc AI TEST"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.ocrfiles"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/ocr_paths" />
+                  </provider>
+                  <activity
+                      android:name="pl.lexpomoc.ai.MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          LEX_CONFIG_4
+          cat > 'app/src/main/res/values/strings.xml' <<'LEX_CONFIG_5'
+          <resources>
+              <string name="app_name">LexPomoc AI TEST</string>
+          </resources>
+          LEX_CONFIG_5
+          cat > 'app/src/main/res/xml/ocr_paths.xml' <<'LEX_CONFIG_6'
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <cache-path name="ocr" path="ocr/" />
+          </paths>
+          LEX_CONFIG_6
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            umask 077
+            export LEX_KEYSTORE_PATH="$RUNNER_TEMP/lexpomoc-signing.jks"
+            trap 'rm -f "$LEX_KEYSTORE_PATH"' EXIT
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$LEX_KEYSTORE_PATH"
+            [[ -n "$LEX_KEYSTORE_PASSWORD" && -n "$LEX_KEY_ALIAS" && -n "$LEX_KEY_PASSWORD" ]]
+          elif [[ -n "$LEX_KEYSTORE_PASSWORD$LEX_KEY_ALIAS$LEX_KEY_PASSWORD" ]]; then
+            echo 'Incomplete signing secrets.' >&2
+            exit 1
+          else
+            echo 'No persistent signing key configured. Default debug certificate; update compatibility is not guaranteed.'
+          fi
+          unset KEYSTORE_B64
+          gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LexPomocAI-034-TEST-APK
+          path: lex-test/LexPomocAI/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
